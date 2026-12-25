@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Posko Komando — Sistem Respons Bencana Otonom (Kelompok 53)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg: #0b111b;
+      --panel: #131c2b;
+      --panel-2: #192438;
+      --border: #26354f;
+      --text: #e6eefb;
+      --muted: #8fa3c2;
+      --green: #10b981;
+      --red: #ef4444;
+      --cyan: #06b6d4;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .brand-dot.disconnected {
+      background: var(--amber);
+      box-shadow: 0 0 8px var(--amber);
+    }
+    .brand h1 {
+      font-size: 1.05rem;
+      letter-spacing: 0.4px;
+    }
+    .brand small {
+      color: var(--muted);
+      font-size: 0.78rem;
+      display: block;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    select, button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    button:hover { border-color: #4a6696; }
+    button.primary { background: #1d4ed8; border-color: #2563eb; font-weight: 600; }
+    button.primary:hover { background: #2563eb; }
+    button.danger-btn { background: #991b1b; border-color: #dc2626; }
+    button.danger-btn:hover { background: #b91c1c; }
+    button.cyan-btn { background: #0e7490; border-color: #06b6d4; }
+    button.cyan-btn:hover { background: #0891b2; }
+    button.ghost { background: transparent; }
+
+    /* Status Alert Banner */
+    #statusBanner {
+      margin: 14px 20px 0;
+      padding: 16px 20px;
+      border-radius: 12px;
+      border: 1px solid #166534;
+      background: linear-gradient(90deg, rgba(16,185,129,0.16), rgba(19,28,43,0.95));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      transition: all 0.25s ease;
+    }
+    #statusBanner.danger {
+      border-color: var(--red);
+      background: linear-gradient(90deg, rgba(239,68,68,0.32), rgba(127,29,29,0.55));
+      animation: pulseAlert 1.2s infinite;
+    }
+    #statusBanner.flood {
+      border-color: var(--cyan);
+      background: linear-gradient(90deg, rgba(6,182,212,0.32), rgba(22,78,99,0.55));
+      animation: pulseFlood 1.2s infinite;
+    }
+    @keyframes pulseAlert {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.45); }
+      50% { box-shadow: 0 0 24px 4px rgba(239,68,68,0.65); }
+    }
+    @keyframes pulseFlood {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(6,182,212,0.45); }
+      50% { box-shadow: 0 0 24px 4px rgba(6,182,212,0.65); }
+    }
+    .banner-title {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+    .banner-sub {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-top: 2px;
+    }
+    .banner-meta {
+      text-align: right;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+    }
+
+    main {
+      padding: 14px 20px 20px;
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 14px;
+      flex: 1;
+    }
+    @media (max-width: 980px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .col { display: flex; flex-direction: column; gap: 14px; }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 640px) {
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .metric-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+    }
+    .metric-val {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+    .metric-sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    .panel-header h2 {
+      font-size: 0.92rem;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #cbd5e1;
+    }
+    #mapWrap {
+      position: relative;
+      height: 410px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0d1524;
+    }
+    #map { width: 100%; height: 100%; }
+    #offlineCanvas {
+      display: none;
+      width: 100%;
+      height: 100%;
+    }
+
+    .alert-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 295px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .alert-item {
+      background: var(--panel-2);
+      border-left: 4px solid var(--red);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.84rem;
+    }
+    .alert-item.flood { border-left-color: var(--cyan); }
+    .alert-item-top {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .badge-red { background: rgba(239,68,68,0.22); color: #fca5a5; }
+    .badge-cyan { background: rgba(6,182,212,0.22); color: #67e8f9; }
+    .badge-green { background: rgba(16,185,129,0.22); color: #6ee7b7; }
+
+    .raw-log {
+      font-family: 'Cascadia Code', Consolas, monospace;
+      font-size: 0.76rem;
+      background: #070b12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      height: 205px;
+      overflow-y: auto;
+      line-height: 1.5;
+      color: #a5b4fc;
+    }
+    .raw-line.danger { color: #fca5a5; font-weight: 600; }
+    .raw-line.flood { color: #67e8f9; font-weight: 600; }
+    .empty { color: var(--muted); font-size: 0.85rem; padding: 14px 4px; text-align: center; }
+    a.map-link { color: #60a5fa; text-decoration: none; font-size: 0.76rem; }
+    a.map-link:hover { text-decoration: underline; }
+    #connMsg { font-size: 0.78rem; color: #fca5a5; margin: 6px 20px 0; display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div id="connDot" class="brand-dot disconnected"></div>
+      <div>
+        <h1>POSKO KOMANDO — SISTEM RESPONS BENCANA OTONOM</h1>
+        <small>Base Station Gateway (AS923 / Serial Bridge) • Kelompok 53 DTE FTUI</small>
+      </div>
+    </div>
+    <div class="controls">
+      <select id="portSelect" title="Pilih COM Port ESP32 Base Station"></select>
+      <button onclick="refreshPorts()" title="Refresh daftar COM Port">↻ Port</button>
+      <button id="connectBtn" class="primary" onclick="toggleConnect()">Connect</button>
+      <button id="soundBtn" class="ghost" onclick="toggleSound()">🔔 Suara: ON</button>
+    </div>
+  </header>
+
+  <div id="connMsg"></div>
+
+  <section id="statusBanner">
+    <div>
+      <div id="bannerTitle" class="banner-title">STATUS: STANDBY / AMAN</div>
+      <div id="bannerSub" class="banner-sub">Menunggu paket telemetri dari Handheld Tactical Terminal (N53-01)...</div>
+    </div>
+    <div class="banner-meta">
+      <div id="bannerTime">Update terakhir: —</div>
+      <div id="bannerConn">Gateway Serial: Belum terhubung</div>
+    </div>
+  </section>
+
+  <main>
+    <!-- Left Column: Metrics + Map -->
+    <div class="col">
+      <div class="metrics">
+        <div class="card">
+          <div class="metric-label">Node &amp; Status</div>
+          <div id="mStatus" class="metric-val" style="color:var(--green)">AMAN</div>
+          <div id="mNode" class="metric-sub">Node: N53-01</div>
+        </div>
+        <div class="card">
+          <div class="metric-label">Confidence AI</div>
+          <div id="mConf" class="metric-val">—</div>
+          <div id="mLabel" class="metric-sub">Deteksi: —</div>
+        </div>
+        <div class="card">
+          <div class="metric-label">Koordinat GPS</div>
+          <div id="mGps" class="metric-val" style="font-size:0.95rem">-6.21914, 106.95242</div>
+          <div class="metric-sub">
+            <span id="mSat">SAT: —</span> •
+            <a id="mMapsLink" class="map-link" target="_blank" href="https://maps.google.com/?q=-6.21914,106.95242">Buka Maps ↗</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="metric-label">Sinyal RF &amp; Paket</div>
+          <div id="mRssi" class="metric-val">— dBm</div>
+          <div id="mPkts" class="metric-sub">Total: 0 | Bahaya: 0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="panel-header">
+          <h2>Peta Operasional GIS (Lokasi Rescuer &amp; Titik Bahaya)</h2>
+          <span id="mapCoordBadge" class="badge badge-green">Stasiun KRL Cakung</span>
+        </div>
+        <div id="mapWrap">
+          <div id="map"></div>
+          <canvas id="offlineCanvas"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Danger Alerts + Raw Console -->
+    <div class="col">
+      <div class="card">
+        <div class="panel-header">
+          <h2>Laporan Bahaya Masuk (Flood / Earthquake)</h2>
+          <span id="dangerCountBadge" class="badge badge-red">0 Alert</span>
+        </div>
+        <div id="alertList" class="alert-list">
+          <div class="empty">Belum ada laporan bahaya. Menunggu deteksi kamera dari Handheld ESP32-S3...</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="panel-header">
+          <h2>Log Telemetri Mentah (SQLite)</h2>
+          <div style="display:flex;gap:6px;">
+            <button onclick="window.location='/api/export.csv'" style="padding:4px 9px;font-size:0.76rem;">⬇ Export CSV</button>
+            <button onclick="clearLogs()" style="padding:4px 9px;font-size:0.76rem;">🗑 Clear</button>
+          </div>
+        </div>
+        <div id="rawLog" class="raw-log"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const DEFAULT_LAT = -6.21914;
+    const DEFAULT_LNG = 106.95242;
+
+    let isConnected = false;
+    let soundEnabled = true;
+    let totalCount = 0;
+    let dangerCount = 0;
+    let map = null;
+    let nodeMarker = null;
+    let hazardLayer = null;
+    let audioCtx = null;
+
+    // --- Sound Alert (Web Audio API, no external MP3 needed) ---
+    function playAlertBeep(isFlood) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = audioCtx.currentTime;
+        const freqs = isFlood ? [740, 980] : [880, 660, 880];
+        freqs.forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(f, now + idx * 0.14);
+          gain.gain.setValueAtTime(0.08, now + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.12);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + idx * 0.14);
+          osc.stop(now + idx * 0.14 + 0.12);
+        });
+      } catch (e) {}
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('soundBtn').textContent = soundEnabled ? '🔔 Suara: ON' : '🔕 Suara: OFF';
+    }
+
+    // --- Map Setup (Leaflet + Offline Canvas Fallback) ---
+    function initMap() {
+      if (typeof L !== 'undefined') {
+        map = L.map('map').setView([DEFAULT_LAT, DEFAULT_LNG], 16);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
+
+        hazardLayer = L.layerGroup().addTo(map);
+        nodeMarker = null;
+      } else {
+        document.getElementById('map').style.display = 'none';
+        const c = document.getElementById('offlineCanvas');
+        c.style.display = 'block';
+        drawOfflineRadar(DEFAULT_LAT, DEFAULT_LNG, 'STANDBY', false);
+      }
+    }
+
+    function drawOfflineRadar(lat, lng, label, isDanger) {
+      const c = document.getElementById('offlineCanvas');
+      if (c.style.display === 'none') return;
+      c.width = c.clientWidth || 600;
+      c.height = c.clientHeight || 400;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#09111f';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Grid
+      ctx.strokeStyle = 'rgba(59,130,246,0.18)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < c.width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, c.height); ctx.stroke(); }
+      for (let y = 0; y < c.height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke(); }
+
+      const cx = c.width / 2, cy = c.height / 2;
+      [50, 100, 150].forEach(r => {
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(16,185,129,0.28)'; ctx.stroke();
+      });
+
+      const color = isDanger ? (label === 'Flood' ? '#06b6d4' : '#ef4444') : '#10b981';
+      ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+      ctx.fillStyle = color; ctx.fill();
+
+      ctx.fillStyle = '#e6eefb';
+      ctx.font = 'bold 13px Segoe UI';
+      ctx.fillText(`OFFLINE GIS RADAR • ${label}`, 16, 26);
+      ctx.font = '12px Consolas';
+      ctx.fillStyle = '#93c5fd';
+      ctx.fillText(`LAT: ${lat.toFixed(5)}  LNG: ${lng.toFixed(5)}`, 16, 46);
+    }
+
+    function updateMap(rec) {
+      const lat = rec.lat || DEFAULT_LAT;
+      const lng = rec.lng || DEFAULT_LNG;
+      const isDanger = !!rec.danger;
+      const isFlood = (rec.label || '').toLowerCase() === 'flood';
+      const color = isDanger ? (isFlood ? '#06b6d4' : '#ef4444') : '#10b981';
+
+      if (map) {
+        if (!nodeMarker) {
+          nodeMarker = L.circleMarker([lat, lng], {
+            radius: 9,
+            color,
+            fillColor: color,
+            fillOpacity: 0.75,
+            weight: 2
+          }).addTo(map);
+        }
+        nodeMarker.setLatLng([lat, lng]);
+        nodeMarker.setStyle({ color, fillColor: color });
+        nodeMarker.setPopupContent(
+          `<b>${rec.node} — ${isDanger ? 'BAHAYA: ' + rec.label : 'AMAN'}</b><br>` +
+          `Confidence: ${(rec.conf * 100).toFixed(0)}%<br>` +
+          `GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)} (SAT: ${rec.sat})<br>` +
+          `RSSI: ${rec.rssi} dBm • ${rec.timestamp}`
+        );
+        if (isDanger) {
+          L.circleMarker([lat, lng], {
+            radius: 14,
+            color,
+            fillColor: color,
+            fillOpacity: 0.25,
+            weight: 2
+          }).addTo(hazardLayer).bindPopup(
+            `<b>⚠ ${rec.label.toUpperCase()} (${(rec.conf * 100).toFixed(0)}%)</b><br>` +
+            `Waktu: ${rec.timestamp}<br>GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}<br>RSSI: ${rec.rssi} dBm`
+          );
+          nodeMarker.openPopup();
+        }
+        map.panTo([lat, lng], { animate: true });
+      } else {
+        drawOfflineRadar(lat, lng, isDanger ? rec.label : 'AMAN', isDanger);
+      }
+    }
+
+    // --- UI Rendering ---
+    function applyStatus(st) {
+      isConnected = !!st.connected;
+      const dot = document.getElementById('connDot');
+      const btn = document.getElementById('connectBtn');
+      const msg = document.getElementById('connMsg');
+
+      dot.className = 'brand-dot' + (isConnected ? '' : ' disconnected');
+      btn.textContent = isConnected ? `Disconnect (${st.port})` : 'Connect';
+      btn.className = isConnected ? 'danger-btn' : 'primary';
+
+      document.getElementById('bannerConn').textContent = isConnected
+        ? `Gateway Serial: TERHUBUNG (${st.port} @ ${st.baud})`
+        : 'Gateway Serial: Belum terhubung';
+
+      if (st.last_error) {
+        msg.textContent = 'Error Serial: ' + st.last_error;
+        msg.style.display = 'block';
+      } else {
+        msg.style.display = 'none';
+      }
+
+      if (typeof st.total_packets === 'number') {
+        totalCount = st.total_packets;
+        dangerCount = st.danger_packets || 0;
+        document.getElementById('mPkts').textContent = `Total: ${totalCount} | Bahaya: ${dangerCount}`;
+        document.getElementById('dangerCountBadge').textContent = `${dangerCount} Alert`;
+      }
+    }
+
+    function renderPacket(rec, isLive) {
+      const isDanger = !!rec.danger;
+      const isFlood = (rec.label || '').toLowerCase() === 'flood';
+      const banner = document.getElementById('statusBanner');
+
+      // Update Banner
+      banner.className = isDanger ? (isFlood ? 'flood' : 'danger') : '';
+      if (!isConnected) {
+        document.getElementById('connDot').className = 'brand-dot';
+        document.getElementById('bannerConn').textContent = 'Gateway Posko: AKTIF (Simulasi / 922.0 MHz)';
+      }
+      document.getElementById('bannerTitle').textContent = isDanger
+        ? `⚠ BAHAYA TERDETEKSI: ${rec.label.toUpperCase()} (${(rec.conf * 100).toFixed(0)}%)`
+        : 'STATUS: AMAN — PEMANTAUAN AKTIF';
+      document.getElementById('bannerSub').textContent = isDanger
+        ? `Laporan darurat dari ${rec.node} di Stasiun KRL Cakung (${rec.lat.toFixed(5)}, ${rec.lng.toFixed(5)}) — Segera kirim tim respons!`
+        : `Node ${rec.node} aktif & melapor normal dari koordinat ${rec.lat.toFixed(5)}, ${rec.lng.toFixed(5)}.`;
+      document.getElementById('bannerTime').textContent = `Update terakhir: ${rec.timestamp} (SEQ #${rec.seq})`;
+
+      // Update Metric Cards
+      const mStatus = document.getElementById('mStatus');
+      mStatus.textContent = isDanger ? 'BAHAYA!' : 'AMAN';
+      mStatus.style.color = isDanger ? (isFlood ? 'var(--cyan)' : 'var(--red)') : 'var(--green)';
+      document.getElementById('mNode').textContent = `Node: ${rec.node} (SEQ #${rec.seq})`;
+      document.getElementById('mConf').textContent = isDanger ? `${(rec.conf * 100).toFixed(0)}%` : '0%';
+      document.getElementById('mLabel').textContent = `Deteksi: ${rec.label}`;
+      document.getElementById('mGps').textContent = `${rec.lat.toFixed(5)}, ${rec.lng.toFixed(5)}`;
+      document.getElementById('mSat').textContent = `SAT: ${rec.sat}`;
+      document.getElementById('mMapsLink').href = `https://maps.google.com/?q=${rec.lat},${rec.lng}`;
+      document.getElementById('mRssi').textContent = `${rec.rssi} dBm`;
+
+      if (isLive) {
+        totalCount++;
+        if (isDanger) dangerCount++;
+        document.getElementById('mPkts').textContent = `Total: ${totalCount} | Bahaya: ${dangerCount}`;
+        document.getElementById('dangerCountBadge').textContent = `${dangerCount} Alert`;
+        if (isDanger) playAlertBeep(isFlood);
+      }
+
+      // Append Raw Log
+      const rawLog = document.getElementById('rawLog');
+      const div = document.createElement('div');
+      div.className = 'raw-line' + (isDanger ? (isFlood ? ' flood' : ' danger') : '');
+      div.textContent = `[${rec.timestamp}] (${rec.rssi}dBm) ${rec.raw}`;
+      rawLog.prepend(div);
+      while (rawLog.children.length > 150) rawLog.removeChild(rawLog.lastChild);
+
+      // Append Alert Feed if Danger
+      if (isDanger) {
+        const list = document.getElementById('alertList');
+        const empty = list.querySelector('.empty');
+        if (empty) empty.remove();
+
+        const item = document.createElement('div');
+        item.className = 'alert-item' + (isFlood ? ' flood' : '');
+        item.innerHTML = `
+          <div class="alert-item-top">
+            <span>${isFlood ? '🌊 BANJIR (Flood)' : '🏚 GEMPA BUMI (Earthquake)'} — ${(rec.conf * 100).toFixed(0)}%</span>
+            <span class="badge ${isFlood ? 'badge-cyan' : 'badge-red'}">#${rec.seq}</span>
+          </div>
+          <div style="color:#cbd5e1;">GPS: <b>${rec.lat.toFixed(5)}, ${rec.lng.toFixed(5)}</b> (SAT: ${rec.sat}) • RSSI: ${rec.rssi} dBm</div>
+          <div style="color:var(--muted);font-size:0.75rem;margin-top:3px;">Node: ${rec.node} • ${rec.timestamp} •
+            <a class="map-link" target="_blank" href="https://maps.google.com/?q=${rec.lat},${rec.lng}">Google Maps ↗</a>
+          </div>
+        `;
+        list.prepend(item);
+        while (list.children.length > 80) list.removeChild(list.lastChild);
+      }
+
+      updateMap(rec);
+    }
+
+    // --- API Calls ---
+    async function refreshPorts() {
+      const res = await fetch('/api/ports');
+      const data = await res.json();
+      const sel = document.getElementById('portSelect');
+      const prev = sel.value;
+      sel.innerHTML = '';
+      if (!data.ports.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Tidak ada COM Port';
+        sel.appendChild(opt);
+        return;
+      }
+      data.ports.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.port;
+        opt.textContent = `${p.port} (${p.device.split('\\').pop()})`;
+        sel.appendChild(opt);
+      });
+      if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+    }
+
+    async function toggleConnect() {
+      const msg = document.getElementById('connMsg');
+      msg.style.display = 'none';
+      if (isConnected) {
+        await fetch('/api/disconnect', { method: 'POST' });
+        return;
+      }
+      const port = document.getElementById('portSelect').value;
+      if (!port) {
+        msg.textContent = 'Pilih COM port ESP32 Base Station dulu (klik ↻ Port jika baru colok).';
+        msg.style.display = 'block';
+        return;
+      }
+      const res = await fetch('/api/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ port, baud: 115200 })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        msg.textContent = data.error || 'Gagal connect ke COM port';
+        msg.style.display = 'block';
+      }
+    }
+
+    async function simulate(label, conf) {
+      await fetch('/api/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label, conf })
+      });
+    }
+
+    async function clearLogs() {
+      await fetch('/api/clear', { method: 'POST' });
+    }
+
+    function resetUI() {
+      totalCount = 0;
+      dangerCount = 0;
+      const banner = document.getElementById('statusBanner');
+      banner.className = '';
+      document.getElementById('bannerTitle').textContent = 'STATUS: STANDBY / AMAN';
+      document.getElementById('bannerSub').textContent = 'Menunggu paket telemetri dari Handheld Tactical Terminal (N53-01)...';
+      document.getElementById('bannerTime').textContent = 'Update terakhir: —';
+      const mStatus = document.getElementById('mStatus');
+      mStatus.textContent = 'AMAN';
+      mStatus.style.color = 'var(--green)';
+      document.getElementById('mNode').textContent = 'Node: N53-01';
+      document.getElementById('mConf').textContent = '—';
+      document.getElementById('mLabel').textContent = 'Deteksi: —';
+      document.getElementById('mSat').textContent = 'SAT: —';
+      document.getElementById('mRssi').textContent = '— dBm';
+      document.getElementById('mPkts').textContent = 'Total: 0 | Bahaya: 0';
+      document.getElementById('dangerCountBadge').textContent = '0 Alert';
+      document.getElementById('rawLog').innerHTML = '';
+      document.getElementById('alertList').innerHTML = '<div class="empty">Belum ada laporan bahaya. Menunggu deteksi kamera dari Handheld ESP32-S3...</div>';
+      if (hazardLayer) hazardLayer.clearLayers();
+      if (map && nodeMarker) {
+        map.removeLayer(nodeMarker);
+        nodeMarker = null;
+      }
+    }
+
+    async function loadHistory() {
+      const res = await fetch('/api/history');
+      const data = await res.json();
+      const items = (data.items || []).reverse();
+      totalCount = items.length;
+      dangerCount = items.filter(x => x.danger).length;
+      items.forEach(rec => renderPacket(rec, false));
+      document.getElementById('mPkts').textContent = `Total: ${totalCount} | Bahaya: ${dangerCount}`;
+      document.getElementById('dangerCountBadge').textContent = `${dangerCount} Alert`;
+    }
+
+    function connectSSE() {
+      const es = new EventSource('/api/events');
+      es.addEventListener('status', e => applyStatus(JSON.parse(e.data)));
+      es.addEventListener('telemetry', e => renderPacket(JSON.parse(e.data), true));
+      es.addEventListener('cleared', () => resetUI());
+      es.onerror = () => {
+        setTimeout(() => {}, 2000);
+      };
+    }
+
+    initMap();
+    refreshPorts();
+    loadHistory().then(connectSSE);
+  </script>
+</body>
+</html>
